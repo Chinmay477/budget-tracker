@@ -1,0 +1,77 @@
+### Maven ###
+target/
+!**/src/main/**/target/
+!**/src/test/**/target/
+pom.xml.tag
+pom.xml.releaseBackup
+pom.xml.versionsBackup
+pom.xml.next
+release.properties
+dependency-reduced-pom.xml
+buildNumber.properties
+.flattened-pom.xml
+
+### Maven wrapper ###
+# mvnw, mvnw.cmd and .mvn/wrapper/maven-wrapper.properties are committed
+.mvn/wrapper/maven-wrapper.jar
+.mvn/wrapper/MavenWrapperDownloader.java
+
+### IntelliJ IDEA ###
+.idea/
+*.iml
+*.ipr
+*.iws
+out/
+
+### Eclipse ###
+.apt_generated
+.classpath
+.factorypath
+.project
+.settings
+.springBeans
+.sts4-cache
+bin/
+
+### NetBeans ###
+/nbproject/private/
+/nbbuild/
+/dist/
+/nbdist/
+/.nb-gradle/
+
+### VS Code ###
+.vscode/
+
+### Gradle / Kotlin ###
+build/
+!**/src/main/**/build/
+!**/src/test/**/build/
+.gradle/
+.kotlin
+
+### Spring Boot local config and secrets ###
+application-local.yml
+application-local.properties
+.env
+.env.*
+!.env.example
+
+### AWS / Lambda ###
+.aws-sam/
+cdk.out/
+
+### Logs and temp files ###
+*.log
+logs/
+*.tmp
+*.swp
+*~
+
+### OS ###
+.DS_Store
+Thumbs.db
+desktop.ini
+
+### Documentation ###
+docs/
