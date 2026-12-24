@@ -1,16 +1,17 @@
 package dev.budget.parser.hdfc;
 
+import dev.budget.parser.core.AbstractMessageParser;
+import dev.budget.parser.dto.enums.EntryType;
 import dev.budget.parser.dto.ParsedTransaction;
-import dev.budget.parser.dto.Source;
+import dev.budget.parser.dto.enums.PaymentMode;
+import dev.budget.parser.dto.enums.Source;
 
-import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
-import java.util.Optional;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
-public class UpiDebitParser {
+public class UpiDebitParser extends AbstractMessageParser {
 
     private static final DateTimeFormatter DATE = DateTimeFormatter.ofPattern("dd-MM-yy");
 
@@ -21,26 +22,34 @@ public class UpiDebitParser {
                     + ".*?UPI transaction reference no\\.: (?<ref>\\d+)");
 
     /**
-     * Parses the given text to extract UPI debit transaction details.
+     * Converts a regex Matcher to a ParsedTransaction.
+     * Only called if the regex matches the text.
      *
-     * @param text the text to parse
-     * @return an Optional containing the parsed transaction if found, otherwise empty
+     * @param m the Matcher containing the matched groups
+     * @return a ParsedTransaction object
      */
-    public Optional<ParsedTransaction> parse(String text) {
-
-        Matcher m = UPI_DEBIT.matcher(text);
-        if (!m.find()) {
-            return Optional.empty();
-        }
-
-        return Optional.of(new ParsedTransaction(
+    @Override
+    protected ParsedTransaction toTransaction(Matcher m) {
+        return new ParsedTransaction(
                 Source.ACCOUNT,
+                EntryType.DEBIT,
+                PaymentMode.UPI,
                 m.group("last4"),
-                new BigDecimal(m.group("amount").replace(",", "")),
+                amount(m),
                 m.group("name"),
                 m.group("vpa"),
                 LocalDate.parse(m.group("date"), DATE),
                 null,
-                m.group("ref")));
+                m.group("ref"));
+    }
+
+    /**
+     * Provides the regex pattern that recognizes this email.
+     *
+     * @return the compiled Pattern
+     */
+    @Override
+    protected Pattern pattern() {
+        return UPI_DEBIT;
     }
 }

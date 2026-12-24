@@ -1,7 +1,9 @@
 package dev.budget.parser.hdfc;
 
+import dev.budget.parser.dto.enums.EntryType;
 import dev.budget.parser.dto.ParsedTransaction;
-import dev.budget.parser.dto.Source;
+import dev.budget.parser.dto.enums.PaymentMode;
+import dev.budget.parser.dto.enums.Source;
 import org.junit.jupiter.api.Test;
 
 import java.io.IOException;
@@ -17,7 +19,7 @@ public class UpiDebitParserTest {
     @Test
     void readsRealEmail() throws IOException {
         assertThat(parser.parse(Emails.text("upi-debit.html"))).contains(new ParsedTransaction(
-                Source.ACCOUNT, "1234", new BigDecimal("1.00"),
+                Source.ACCOUNT, EntryType.DEBIT, PaymentMode.UPI, "1234", new BigDecimal("1.00"),
                 "TEST PERSON", "test.person@okbank",
                 LocalDate.of(2026, 12, 24), null, "100000000001"));
     }
@@ -29,7 +31,7 @@ public class UpiDebitParserTest {
                 + "UPI transaction reference no.: 100000000001. Regards";
 
         assertThat(parser.parse(text)).contains(new ParsedTransaction(
-                Source.ACCOUNT, "1234", new BigDecimal("1290.00"),
+                Source.ACCOUNT, EntryType.DEBIT, PaymentMode.UPI, "1234", new BigDecimal("1290.00"),
                 "TEST SHOP PRIVATE LIMITED", "shop.test@okbank",
                 LocalDate.of(2026, 9, 23), null, "100000000001"));
     }
