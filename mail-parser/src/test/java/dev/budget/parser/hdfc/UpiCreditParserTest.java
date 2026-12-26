@@ -17,6 +17,14 @@ public class UpiCreditParserTest {
     private final UpiCreditParser parser = new UpiCreditParser();
 
     @Test
+    void readsRealEmail() throws IOException {
+        assertThat(parser.parse(Emails.text("upi-credit.html"))).contains(new ParsedTransaction(
+                Source.ACCOUNT, EntryType.CREDIT, PaymentMode.UPI, "1234", new BigDecimal("1.00"),
+                "TEST PERSON", "test.person@okbank",
+                LocalDate.of(2026, 12, 25), null, "100000000002"));
+    }
+
+    @Test
     void readsUpiCredit() {
         String text = "Dear Customer, Rs.1,253.64 has been successfully credited to your HDFC Bank account ending in 1234. "
                 + "Date: 22-09-26 Sender: TEST PERSON (VPA: test.person@okbank) "
