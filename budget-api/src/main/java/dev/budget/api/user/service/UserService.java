@@ -64,4 +64,29 @@ public class UserService {
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "User not found"));
     }
 
+    /**
+     * Updates the user's name and email.
+     *
+     * @param userId the UUID of the user to update
+     * @param name   the new name of the user
+     * @param email  the new email of the user
+     * @return the updated User object
+     * @throws ResponseStatusException if the email already exists or user not found
+     */
+    @Transactional
+    public User updateUser(UUID userId, String name, String email) {
+
+        User user = getUser(userId);
+        String cleanEmail = email.strip().toLowerCase(Locale.ROOT);
+
+        if (userRepository.existsByEmailIgnoreCaseAndIdNot(cleanEmail, userId)) {
+            log.warn("User not updated: email already exists");
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Email already exists");
+        }
+
+        user.update(name, cleanEmail);
+        log.info("Updated user {}", userId);
+        return user;
+    }
+
 }

@@ -52,6 +52,17 @@ public class User {
     }
 
     /**
+     * Updates the user's name and email.
+     *
+     * @param name  The new name of the user.
+     * @param email The new email of the user.
+     */
+    public void update(String name, String email) {
+        this.name = name;
+        this.email = email;
+    }
+
+    /**
      * Pre persist method to set the createdAt timestamp before saving the entity.
      */
     @PrePersist

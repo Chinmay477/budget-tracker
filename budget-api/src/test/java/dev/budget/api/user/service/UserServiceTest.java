@@ -120,4 +120,45 @@ class UserServiceTest {
                     assertThat(ex.getReason()).isEqualTo("User not found");
                 });
     }
+
+    @Test
+    void updatesNameAndEmailButKeepsPassword() {
+        UUID id = UUID.randomUUID();
+        User user = new User("Old Name", "old@example.com", "hash");
+        when(userRepository.findById(id)).thenReturn(Optional.of(user));
+
+        User updated = userService.updateUser(id, "New Name", " New@Example.COM ");
+
+        assertThat(updated).isSameAs(user);
+        assertThat(user.getName()).isEqualTo("New Name");
+        assertThat(user.getEmail()).isEqualTo("new@example.com");
+        assertThat(user.getPasswordHash()).isEqualTo("hash");
+    }
+
+    @Test
+    void rejectsUpdateToEmailOfAnotherUser() {
+        UUID id = UUID.randomUUID();
+        User user = new User("Old Name", "old@example.com", "hash");
+        when(userRepository.findById(id)).thenReturn(Optional.of(user));
+        when(userRepository.existsByEmailIgnoreCaseAndIdNot("taken@example.com", id)).thenReturn(true);
+
+        assertThatExceptionOfType(ResponseStatusException.class)
+                .isThrownBy(() -> userService.updateUser(id, "New Name", "taken@example.com"))
+                .satisfies(ex -> {
+                    assertThat(ex.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
+                    assertThat(ex.getReason()).isEqualTo("Email already exists");
+                });
+        assertThat(user.getName()).isEqualTo("Old Name");
+        assertThat(user.getEmail()).isEqualTo("old@example.com");
+    }
+
+    @Test
+    void rejectsUpdateOfUnknownUser() {
+        UUID id = UUID.randomUUID();
+        when(userRepository.findById(id)).thenReturn(Optional.empty());
+
+        assertThatExceptionOfType(ResponseStatusException.class)
+                .isThrownBy(() -> userService.updateUser(id, "New Name", "new@example.com"))
+                .satisfies(ex -> assertThat(ex.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND));
+    }
 }

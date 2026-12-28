@@ -78,4 +78,30 @@ public class AccountService {
         return accountRepository.findByUserIdOrderByCreatedAt(userId);
     }
 
+    /**
+     * Updates an existing account with new details.
+     *
+     * @param accountId the UUID of the account to update
+     * @param bankCode  the new bank code
+     * @param name      the new name of the account
+     * @param last4     the new last 4 digits of the account number
+     * @return the updated Account object
+     * @throws ResponseStatusException if the account is not found or if an account with the same details already exists
+     */
+    @Transactional
+    public Account updateAccount(UUID accountId, String bankCode, String name, String last4) {
+
+        Account account = getAccount(accountId);
+        bankService.getSupportedBank(bankCode);
+
+        if (accountRepository.existsByUserIdAndBankCodeAndLast4AndIdNot(account.getUserId(), bankCode, last4, accountId)) {
+            log.warn("Account not updated: account already exists");
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Account already exists");
+        }
+
+        account.update(bankCode, name, last4);
+        log.info("Updated account {}", accountId);
+        return account;
+    }
+
 }

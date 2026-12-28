@@ -55,6 +55,19 @@ public class Account {
     }
 
     /**
+     * Updates the account details.
+     *
+     * @param bankCode The new bank code of the account.
+     * @param name     The new name of the account.
+     * @param last4    The new last 4 digits of the account number.
+     */
+    public void update(String bankCode, String name, String last4) {
+        this.bankCode = bankCode;
+        this.name = name;
+        this.last4 = last4;
+    }
+
+    /**
      * Pre persist method to set the createdAt timestamp before saving the entity.
      */
     @PrePersist

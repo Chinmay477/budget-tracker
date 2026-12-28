@@ -12,4 +12,6 @@ public interface AccountRepository extends JpaRepository<Account, UUID> {
 
     List<Account> findByUserIdOrderByCreatedAt(UUID userId);
 
+    boolean existsByUserIdAndBankCodeAndLast4AndIdNot(UUID userId, String bankCode, String last4, UUID id);
+
 }

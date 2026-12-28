@@ -130,4 +130,59 @@ class AccountServiceTest {
                 .isThrownBy(() -> accountService.getAccounts(userId))
                 .isSameAs(notFound);
     }
+
+    @Test
+    void updatesAccount() {
+        UUID id = UUID.randomUUID();
+        Account account = new Account(userId, "OLD", "Old name", "1234");
+        when(accountRepository.findById(id)).thenReturn(Optional.of(account));
+
+        Account updated = accountService.updateAccount(id, "HDFC", "Salary", "5678");
+
+        assertThat(updated).isSameAs(account);
+        assertThat(account.getUserId()).isEqualTo(userId);
+        assertThat(account.getBankCode()).isEqualTo("HDFC");
+        assertThat(account.getName()).isEqualTo("Salary");
+        assertThat(account.getLast4()).isEqualTo("5678");
+    }
+
+    @Test
+    void rejectsUpdateToExistingAccount() {
+        UUID id = UUID.randomUUID();
+        Account account = new Account(userId, "HDFC", "Salary", "1234");
+        when(accountRepository.findById(id)).thenReturn(Optional.of(account));
+        when(accountRepository.existsByUserIdAndBankCodeAndLast4AndIdNot(userId, "HDFC", "5678", id)).thenReturn(true);
+
+        assertThatExceptionOfType(ResponseStatusException.class)
+                .isThrownBy(() -> accountService.updateAccount(id, "HDFC", "Salary", "5678"))
+                .satisfies(ex -> {
+                    assertThat(ex.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
+                    assertThat(ex.getReason()).isEqualTo("Account already exists");
+                });
+        assertThat(account.getLast4()).isEqualTo("1234");
+    }
+
+    @Test
+    void rejectsUpdateToUnsupportedBank() {
+        UUID id = UUID.randomUUID();
+        Account account = new Account(userId, "HDFC", "Salary", "1234");
+        ResponseStatusException notSupported = new ResponseStatusException(HttpStatus.BAD_REQUEST, "Bank not supported");
+        when(accountRepository.findById(id)).thenReturn(Optional.of(account));
+        when(bankService.getSupportedBank("OTHER")).thenThrow(notSupported);
+
+        assertThatExceptionOfType(ResponseStatusException.class)
+                .isThrownBy(() -> accountService.updateAccount(id, "OTHER", "Salary", "1234"))
+                .isSameAs(notSupported);
+        assertThat(account.getBankCode()).isEqualTo("HDFC");
+    }
+
+    @Test
+    void rejectsUpdateOfUnknownAccount() {
+        UUID id = UUID.randomUUID();
+        when(accountRepository.findById(id)).thenReturn(Optional.empty());
+
+        assertThatExceptionOfType(ResponseStatusException.class)
+                .isThrownBy(() -> accountService.updateAccount(id, "HDFC", "Salary", "1234"))
+                .satisfies(ex -> assertThat(ex.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND));
+    }
 }

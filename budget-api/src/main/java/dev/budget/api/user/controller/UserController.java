@@ -1,5 +1,6 @@
 package dev.budget.api.user.controller;
 
+import dev.budget.api.user.dto.UpdateUserRequest;
 import dev.budget.api.user.entity.User;
 import dev.budget.api.user.service.UserService;
 import dev.budget.api.user.dto.CreateUserRequest;
@@ -41,6 +42,19 @@ public class UserController {
     @ResponseStatus(HttpStatus.OK)
     public UserResponse getUser(@PathVariable UUID userId) {
         return UserResponse.from(userService.getUser(userId));
+    }
+
+    /**
+     * Updates an existing user's details.
+     *
+     * @param userId  the UUID of the user to update
+     * @param request the request body containing updated user details
+     * @return the updated UserResponse object
+     */
+    @PutMapping("/{userId}")
+    public UserResponse updateUser(@PathVariable UUID userId, @Valid @RequestBody UpdateUserRequest request) {
+        User user = userService.updateUser(userId, request.name(), request.email());
+        return UserResponse.from(user);
     }
 
 }

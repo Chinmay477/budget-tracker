@@ -24,6 +24,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -132,6 +133,34 @@ class AccountControllerTest {
         mockMvc.perform(get("/users/{userId}/accounts", userId))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.detail").value("User not found"));
+    }
+
+    @Test
+    void updatesAccount() throws Exception {
+        UUID id = UUID.randomUUID();
+        Account account = new Account(userId, "HDFC", "Salary", "1234");
+        ReflectionTestUtils.setField(account, "id", id);
+        when(accountService.updateAccount(id, "HDFC", "Salary", "1234")).thenReturn(account);
+
+        putAccount(id, VALID_BODY)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value(id.toString()))
+                .andExpect(jsonPath("$.bankCode").value("HDFC"))
+                .andExpect(jsonPath("$.name").value("Salary"))
+                .andExpect(jsonPath("$.last4").value("1234"));
+    }
+
+    @Test
+    void rejectsInvalidUpdate() throws Exception {
+        putAccount(UUID.randomUUID(), "{}")
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors", aMapWithSize(3)));
+        verifyNoInteractions(accountService);
+    }
+
+    private ResultActions putAccount(UUID accountId, String body) throws Exception {
+        return mockMvc.perform(put("/accounts/{accountId}", accountId)
+                .contentType(MediaType.APPLICATION_JSON).content(body));
     }
 
     private ResultActions postAccount(String userId, String body) throws Exception {

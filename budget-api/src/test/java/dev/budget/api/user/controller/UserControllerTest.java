@@ -23,6 +23,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -145,6 +146,38 @@ class UserControllerTest {
         mockMvc.perform(get("/users/{userId}", "abc"))
                 .andExpect(status().isBadRequest());
         verifyNoInteractions(userService);
+    }
+
+    @Test
+    void updatesUser() throws Exception {
+        UUID id = UUID.randomUUID();
+        User user = new User("New Name", "new@example.com", "hash");
+        ReflectionTestUtils.setField(user, "id", id);
+        when(userService.updateUser(id, "New Name", "new@example.com")).thenReturn(user);
+
+        putUser(id, """
+                {"name": "New Name", "email": "new@example.com"}""")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$", aMapWithSize(3)))
+                .andExpect(jsonPath("$.id").value(id.toString()))
+                .andExpect(jsonPath("$.name").value("New Name"))
+                .andExpect(jsonPath("$.email").value("new@example.com"));
+    }
+
+    @Test
+    void rejectsInvalidUpdate() throws Exception {
+        putUser(UUID.randomUUID(), """
+                {"name": " ", "email": "not-an-email"}""")
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors", aMapWithSize(2)))
+                .andExpect(jsonPath("$.errors.name").exists())
+                .andExpect(jsonPath("$.errors.email").exists());
+        verifyNoInteractions(userService);
+    }
+
+    private ResultActions putUser(UUID userId, String body) throws Exception {
+        return mockMvc.perform(put("/users/{userId}", userId)
+                .contentType(MediaType.APPLICATION_JSON).content(body));
     }
 
     private ResultActions postUser(String body) throws Exception {
