@@ -1,5 +1,6 @@
-package dev.budget.api.user;
+package dev.budget.api.user.repository;
 
+import dev.budget.api.user.entity.User;
 import org.springframework.data.jpa.repository.JpaRepository;
 
 import java.util.UUID;

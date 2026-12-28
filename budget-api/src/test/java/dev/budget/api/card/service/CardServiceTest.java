@@ -1,0 +1,103 @@
+package dev.budget.api.card.service;
+
+import dev.budget.api.account.service.AccountService;
+import dev.budget.api.card.entity.Card;
+import dev.budget.api.card.enums.CardType;
+import dev.budget.api.card.repository.CardRepository;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
+import org.mockito.InjectMocks;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.server.ResponseStatusException;
+
+import java.util.UUID;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
+import static org.mockito.AdditionalAnswers.returnsFirstArg;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.lenient;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+@ExtendWith(MockitoExtension.class)
+class CardServiceTest {
+
+    private final UUID accountId = UUID.randomUUID();
+
+    @Mock
+    private CardRepository cardRepository;
+
+    @Mock
+    private AccountService accountService;
+
+    @InjectMocks
+    private CardService cardService;
+
+    @ParameterizedTest
+    @EnumSource(CardType.class)
+    void createsCard(CardType cardType) {
+        when(cardRepository.save(any(Card.class))).then(returnsFirstArg());
+
+        Card card = cardService.createCard(accountId, cardType, "My card", "1234");
+
+        assertThat(card.getAccountId()).isEqualTo(accountId);
+        assertThat(card.getType()).isEqualTo(cardType);
+        assertThat(card.getName()).isEqualTo("My card");
+        assertThat(card.getLast4()).isEqualTo("1234");
+        assertThat(card.isActive()).isTrue();
+        verify(cardRepository).save(card);
+    }
+
+    @Test
+    void rejectsUnknownAccount() {
+        ResponseStatusException notFound = new ResponseStatusException(HttpStatus.NOT_FOUND, "Account not found");
+        when(accountService.getAccount(accountId)).thenThrow(notFound);
+
+        assertThatExceptionOfType(ResponseStatusException.class)
+                .isThrownBy(() -> cardService.createCard(accountId, CardType.DEBIT, "My card", "1234"))
+                .isSameAs(notFound);
+        verify(cardRepository, never()).save(any());
+    }
+
+    @ParameterizedTest
+    @EnumSource(CardType.class)
+    void rejectsDuplicateCard(CardType cardType) {
+        when(cardRepository.existsByAccountIdAndTypeAndLast4(accountId, cardType, "1234")).thenReturn(true);
+
+        assertConflict(cardType, "Card already exists");
+    }
+
+    @Test
+    void rejectsSecondActiveDebitCard() {
+        when(cardRepository.existsByAccountIdAndTypeAndActiveTrue(accountId, CardType.DEBIT)).thenReturn(true);
+
+        assertConflict(CardType.DEBIT, "Account already has an active debit card");
+    }
+
+    @Test
+    void allowsManyCreditCards() {
+        // Lenient because credit cards should skip this check
+        lenient().when(cardRepository.existsByAccountIdAndTypeAndActiveTrue(any(), any())).thenReturn(true);
+        when(cardRepository.save(any(Card.class))).then(returnsFirstArg());
+
+        Card card = cardService.createCard(accountId, CardType.CREDIT, "Second credit card", "5678");
+
+        verify(cardRepository).save(card);
+    }
+
+    private void assertConflict(CardType cardType, String reason) {
+        assertThatExceptionOfType(ResponseStatusException.class)
+                .isThrownBy(() -> cardService.createCard(accountId, cardType, "My card", "1234"))
+                .satisfies(ex -> {
+                    assertThat(ex.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
+                    assertThat(ex.getReason()).isEqualTo(reason);
+                });
+        verify(cardRepository, never()).save(any());
+    }
+}

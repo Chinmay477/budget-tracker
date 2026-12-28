@@ -1,5 +1,7 @@
-package dev.budget.api.user;
+package dev.budget.api.user.service;
 
+import dev.budget.api.user.entity.User;
+import dev.budget.api.user.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
@@ -10,6 +12,7 @@ import org.springframework.web.server.ResponseStatusException;
 
 import java.nio.charset.StandardCharsets;
 import java.util.Locale;
+import java.util.UUID;
 
 @Service
 @RequiredArgsConstructor
@@ -46,6 +49,19 @@ public class UserService {
         User user = userRepository.save(new User(name, cleanEmail, encodedPassword));
         log.info("Created user {}", user.getId());
         return user;
+    }
+
+    /**
+     * Retrieves a user by their unique identifier.
+     *
+     * @param id the UUID of the user
+     * @return the User object if found
+     * @throws ResponseStatusException if the user is not found
+     */
+    @Transactional(readOnly = true)
+    public User getUser(UUID id) {
+        return userRepository.findById(id)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "User not found"));
     }
 
 }

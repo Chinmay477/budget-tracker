@@ -1,7 +1,7 @@
 package dev.budget.api.user.controller;
 
-import dev.budget.api.user.User;
-import dev.budget.api.user.UserService;
+import dev.budget.api.user.entity.User;
+import dev.budget.api.user.service.UserService;
 import dev.budget.api.user.dto.CreateUserRequest;
 import dev.budget.api.user.dto.UserResponse;
 import jakarta.validation.Valid;

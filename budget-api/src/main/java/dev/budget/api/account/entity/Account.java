@@ -1,6 +1,5 @@
-package dev.budget.api.user;
+package dev.budget.api.account.entity;
 
-import com.fasterxml.jackson.annotation.JsonIgnore;
 import jakarta.persistence.*;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
@@ -10,24 +9,26 @@ import java.time.Instant;
 import java.util.UUID;
 
 @Entity
-@Table(name = "users")
+@Table(name = "accounts")
 @Getter
 @NoArgsConstructor(access = lombok.AccessLevel.PROTECTED)
-public class User {
+public class Account {
 
     @Id
     @UuidGenerator(style = UuidGenerator.Style.VERSION_7)
     private UUID id;
 
+    @Column(name = "user_id", nullable = false)
+    private UUID userId;
+
+    @Column(name = "bank_code", nullable = false)
+    private String bankCode;
+
     @Column(name = "name", nullable = false)
     private String name;
 
-    @Column(name = "email", nullable = false)
-    private String email;
-
-    @Column(name = "password_hash")
-    @JsonIgnore
-    private String passwordHash;
+    @Column(name = "last4", nullable = false)
+    private String last4;
 
     @Column(name = "is_active", nullable = false)
     private boolean active = true;
@@ -39,16 +40,18 @@ public class User {
     private Instant updatedAt;
 
     /**
-     * Constructor for creating a new User.
+     * Constructor for creating a new Account.
      *
-     * @param name         The name of the user.
-     * @param email        The email of the user.
-     * @param passwordHash The hashed password of the user.
+     * @param userId   The ID of the user associated with the account.
+     * @param bankCode The bank code of the account.
+     * @param name     The name of the account.
+     * @param last4    The last 4 digits of the account number.
      */
-    public User(String name, String email, String passwordHash) {
+    public Account(UUID userId, String bankCode, String name, String last4) {
+        this.userId = userId;
+        this.bankCode = bankCode;
         this.name = name;
-        this.email = email;
-        this.passwordHash = passwordHash;
+        this.last4 = last4;
     }
 
     /**
@@ -56,7 +59,7 @@ public class User {
      */
     @PrePersist
     void prePersist() {
-        createdAt = Instant.now();
+        this.createdAt = Instant.now();
     }
 
     /**
@@ -64,7 +67,7 @@ public class User {
      */
     @PreUpdate
     void preUpdate() {
-        updatedAt = Instant.now();
+        this.updatedAt = Instant.now();
     }
 
 }

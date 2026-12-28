@@ -1,5 +1,6 @@
-package dev.budget.api.card;
+package dev.budget.api.user.entity;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import jakarta.persistence.*;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
@@ -9,27 +10,24 @@ import java.time.Instant;
 import java.util.UUID;
 
 @Entity
-@Table(name = "cards")
+@Table(name = "users")
 @Getter
 @NoArgsConstructor(access = lombok.AccessLevel.PROTECTED)
-public class Card {
+public class User {
 
     @Id
     @UuidGenerator(style = UuidGenerator.Style.VERSION_7)
     private UUID id;
 
-    @Column(name = "account_id", nullable = false)
-    private UUID accountId;
-
-    @Enumerated(EnumType.STRING)
-    @Column(name = "type", nullable = false)
-    private CardType type;
-
     @Column(name = "name", nullable = false)
     private String name;
 
-    @Column(name = "last4", nullable = false)
-    private String last4;
+    @Column(name = "email", nullable = false)
+    private String email;
+
+    @Column(name = "password_hash")
+    @JsonIgnore
+    private String passwordHash;
 
     @Column(name = "is_active", nullable = false)
     private boolean active = true;
@@ -41,18 +39,16 @@ public class Card {
     private Instant updatedAt;
 
     /**
-     * Constructor for creating a new Card.
+     * Constructor for creating a new User.
      *
-     * @param accountId The ID of the account associated with the card.
-     * @param type      The type of the card (e.g., debit, credit).
-     * @param name      The name of the card.
-     * @param last4     The last 4 digits of the card number.
+     * @param name         The name of the user.
+     * @param email        The email of the user.
+     * @param passwordHash The hashed password of the user.
      */
-    public Card(UUID accountId, CardType type, String name, String last4) {
-        this.accountId = accountId;
-        this.type = type;
+    public User(String name, String email, String passwordHash) {
         this.name = name;
-        this.last4 = last4;
+        this.email = email;
+        this.passwordHash = passwordHash;
     }
 
     /**
@@ -70,4 +66,5 @@ public class Card {
     void preUpdate() {
         updatedAt = Instant.now();
     }
+
 }

@@ -1,4 +1,4 @@
-package dev.budget.api.bank;
+package dev.budget.api.bank.entity;
 
 import jakarta.persistence.*;
 import lombok.Getter;

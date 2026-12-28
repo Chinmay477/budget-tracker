@@ -1,0 +1,59 @@
+package dev.budget.api.account.service;
+
+import dev.budget.api.account.entity.Account;
+import dev.budget.api.account.repository.AccountRepository;
+import dev.budget.api.bank.service.BankService;
+import dev.budget.api.user.service.UserService;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
+
+import java.util.UUID;
+
+@Service
+@RequiredArgsConstructor
+@Slf4j
+public class AccountService {
+
+    private final AccountRepository accountRepository;
+    private final UserService userService;
+    private final BankService bankService;
+
+    /**
+     * Creates a new account for the specified user, bank, and account details.
+     *
+     * @param userId   the UUID of the user
+     * @param bankCode the code of the bank
+     * @param name     the name of the account
+     * @param last4    the last 4 digits of the account number
+     * @return the created Account object
+     * @throws ResponseStatusException if the user or bank is not found, or if the account already exists
+     */
+    @Transactional
+    public Account createAccount(UUID userId, String bankCode, String name, String last4) {
+
+        // Validate user, it throws an exception if the user does not exist
+        userService.getUser(userId);
+        // Validate bank, it throws an exception if the bank is not supported
+        bankService.getSupportedBank(bankCode);
+
+        // Check if the account already exists for the user with the same bank code and last 4 digits
+        if (accountRepository.existsByUserIdAndBankCodeAndLast4(userId, bankCode, last4)) {
+            log.warn("Account not created: account already exists");
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Account already exists");
+        }
+
+        Account account = accountRepository.save(new Account(userId, bankCode, name, last4));
+        log.info("Created account {}", account.getId());
+        return account;
+    }
+
+    @Transactional(readOnly = true)
+    public Account getAccount(UUID accountId) {
+        return accountRepository.findById(accountId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Account not found"));
+    }
+}

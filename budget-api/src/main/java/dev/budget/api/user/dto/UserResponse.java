@@ -1,6 +1,6 @@
 package dev.budget.api.user.dto;
 
-import dev.budget.api.user.User;
+import dev.budget.api.user.entity.User;
 
 import java.util.UUID;
 

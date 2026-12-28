@@ -1,5 +1,6 @@
-package dev.budget.api.account;
+package dev.budget.api.card.entity;
 
+import dev.budget.api.card.enums.CardType;
 import jakarta.persistence.*;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
@@ -9,20 +10,21 @@ import java.time.Instant;
 import java.util.UUID;
 
 @Entity
-@Table(name = "accounts")
+@Table(name = "cards")
 @Getter
 @NoArgsConstructor(access = lombok.AccessLevel.PROTECTED)
-public class Account {
+public class Card {
 
     @Id
     @UuidGenerator(style = UuidGenerator.Style.VERSION_7)
     private UUID id;
 
-    @Column(name = "user_id", nullable = false)
-    private UUID userId;
+    @Column(name = "account_id", nullable = false)
+    private UUID accountId;
 
-    @Column(name = "bank_code", nullable = false)
-    private String bankCode;
+    @Enumerated(EnumType.STRING)
+    @Column(name = "type", nullable = false)
+    private CardType type;
 
     @Column(name = "name", nullable = false)
     private String name;
@@ -40,16 +42,16 @@ public class Account {
     private Instant updatedAt;
 
     /**
-     * Constructor for creating a new Account.
+     * Constructor for creating a new Card.
      *
-     * @param userId   The ID of the user associated with the account.
-     * @param bankCode The bank code of the account.
-     * @param name     The name of the account.
-     * @param last4    The last 4 digits of the account number.
+     * @param accountId The ID of the account associated with the card.
+     * @param type      The type of the card (e.g., debit, credit).
+     * @param name      The name of the card.
+     * @param last4     The last 4 digits of the card number.
      */
-    public Account(UUID userId, String bankCode, String name, String last4) {
-        this.userId = userId;
-        this.bankCode = bankCode;
+    public Card(UUID accountId, CardType type, String name, String last4) {
+        this.accountId = accountId;
+        this.type = type;
         this.name = name;
         this.last4 = last4;
     }
@@ -59,7 +61,7 @@ public class Account {
      */
     @PrePersist
     void prePersist() {
-        this.createdAt = Instant.now();
+        createdAt = Instant.now();
     }
 
     /**
@@ -67,7 +69,6 @@ public class Account {
      */
     @PreUpdate
     void preUpdate() {
-        this.updatedAt = Instant.now();
+        updatedAt = Instant.now();
     }
-
 }
