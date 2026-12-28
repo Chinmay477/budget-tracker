@@ -1,0 +1,51 @@
+package dev.budget.api.user;
+
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.http.HttpStatus;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
+
+import java.nio.charset.StandardCharsets;
+import java.util.Locale;
+
+@Service
+@RequiredArgsConstructor
+@Slf4j
+public class UserService {
+
+    private final UserRepository userRepository;
+    private final PasswordEncoder passwordEncoder;
+
+    /**
+     * Creates a new user with the given name, email, and password.
+     *
+     * @param name     the name of the user
+     * @param email    the email of the user
+     * @param password the password of the user
+     * @return the created User object
+     * @throws ResponseStatusException if the email already exists
+     */
+    @Transactional
+    public User createUser(String name, String email, String password) {
+
+        String cleanEmail = email.strip().toLowerCase(Locale.ROOT);
+
+        if (userRepository.existsByEmailIgnoreCase(cleanEmail)) {
+            log.warn("User not created: email already exists");
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Email already exists");
+        }
+
+        if (password.getBytes(StandardCharsets.UTF_8).length > 72) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Password too long.");
+        }
+
+        String encodedPassword = passwordEncoder.encode(password);
+        User user = userRepository.save(new User(name, cleanEmail, encodedPassword));
+        log.info("Created user {}", user.getId());
+        return user;
+    }
+
+}
