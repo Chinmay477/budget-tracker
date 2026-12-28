@@ -14,6 +14,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.util.List;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -89,6 +90,25 @@ class CardServiceTest {
         Card card = cardService.createCard(accountId, CardType.CREDIT, "Second credit card", "5678");
 
         verify(cardRepository).save(card);
+    }
+
+    @Test
+    void getsCardsOfAccount() {
+        Card debit = new Card(accountId, CardType.DEBIT, "Debit card", "1234");
+        Card credit = new Card(accountId, CardType.CREDIT, "Credit card", "5678");
+        when(cardRepository.findByAccountIdOrderByCreatedAt(accountId)).thenReturn(List.of(debit, credit));
+
+        assertThat(cardService.getCards(accountId)).containsExactly(debit, credit);
+    }
+
+    @Test
+    void rejectsCardListOfUnknownAccount() {
+        ResponseStatusException notFound = new ResponseStatusException(HttpStatus.NOT_FOUND, "Account not found");
+        when(accountService.getAccount(accountId)).thenThrow(notFound);
+
+        assertThatExceptionOfType(ResponseStatusException.class)
+                .isThrownBy(() -> cardService.getCards(accountId))
+                .isSameAs(notFound);
     }
 
     private void assertConflict(CardType cardType, String reason) {

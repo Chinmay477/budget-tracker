@@ -10,6 +10,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.util.List;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -50,6 +51,13 @@ class BankServiceTest {
         when(bankRepository.findById("UNKNOWN")).thenReturn(Optional.empty());
 
         assertBankNotSupported("UNKNOWN");
+    }
+
+    @Test
+    void getsSupportedBanks() {
+        when(bankRepository.findBySupportedTrueOrderByName()).thenReturn(List.of(bank));
+
+        assertThat(bankService.getSupportedBanks()).containsExactly(bank);
     }
 
     private void assertBankNotSupported(String bankCode) {

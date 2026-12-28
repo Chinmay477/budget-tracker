@@ -11,6 +11,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.util.List;
 import java.util.UUID;
 
 @Service
@@ -21,6 +22,17 @@ public class CardService {
     private final CardRepository cardRepository;
     private final AccountService accountService;
 
+    /**
+     * Creates a new card for the specified account.
+     *
+     * @param accountId The ID of the account to which the card will be associated.
+     * @param cardType  The type of the card (e.g., debit, credit).
+     * @param name      The name of the card.
+     * @param last4     The last 4 digits of the card number.
+     * @return The created Card entity.
+     * @throws ResponseStatusException If the account does not exist, if the card already exists,
+     *                                 or if the account already has an active debit card.
+     */
     @Transactional
     public Card createCard(UUID accountId, CardType cardType, String name, String last4) {
 
@@ -42,6 +54,20 @@ public class CardService {
         Card card = cardRepository.save(new Card(accountId, cardType, name, last4));
         log.info("Card created: {}", card.getId());
         return card;
+    }
+
+
+    /**
+     * Retrieves all cards associated with the specified account.
+     *
+     * @param accountId The ID of the account for which to retrieve cards.
+     * @return A list of Card entities associated with the account.
+     * @throws ResponseStatusException If the account does not exist.
+     */
+    @Transactional(readOnly = true)
+    public List<Card> getCards(UUID accountId) {
+        accountService.getAccount(accountId); // 404 if the account does not exist
+        return cardRepository.findByAccountIdOrderByCreatedAt(accountId);
     }
 
 }

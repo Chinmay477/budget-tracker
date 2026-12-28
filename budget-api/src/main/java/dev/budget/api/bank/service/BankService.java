@@ -8,6 +8,8 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.util.List;
+
 @Service
 @RequiredArgsConstructor
 @Slf4j
@@ -26,6 +28,15 @@ public class BankService {
         return bankRepository.findById(bankCode)
                 .filter(Bank::isSupported)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST, "Bank not supported"));
+    }
+
+    /**
+     * Retrieves a list of all supported banks, ordered by name.
+     *
+     * @return a list of supported Bank objects
+     */
+    public List<Bank> getSupportedBanks() {
+        return bankRepository.findBySupportedTrueOrderByName();
     }
 
 }

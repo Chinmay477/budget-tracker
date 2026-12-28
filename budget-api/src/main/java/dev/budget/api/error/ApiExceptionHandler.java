@@ -52,4 +52,16 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
         log.warn("Request rejected by the database");
         return ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, "Request conflicts with existing data");
     }
+
+    /**
+     * Handles unexpected exceptions that are not explicitly handled by other methods.
+     *
+     * @param ex the Exception
+     * @return a ProblemDetail with status 500 (Internal Server Error) and a generic error message
+     */
+    @ExceptionHandler(Exception.class)
+    ProblemDetail handleUnexpectedError(Exception ex) {
+        log.error("Unexpected error", ex);
+        return ProblemDetail.forStatusAndDetail(HttpStatus.INTERNAL_SERVER_ERROR, "Something went wrong");
+    }
 }

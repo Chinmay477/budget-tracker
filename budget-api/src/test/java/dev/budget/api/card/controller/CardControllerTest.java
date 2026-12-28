@@ -16,11 +16,14 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.util.List;
 import java.util.UUID;
 
 import static org.hamcrest.Matchers.aMapWithSize;
+import static org.hamcrest.Matchers.hasSize;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -100,6 +103,44 @@ class CardControllerTest {
         postCard(accountId.toString(), VALID_BODY)
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.detail").value("Account already has an active debit card"));
+    }
+
+    @Test
+    void listsCards() throws Exception {
+        UUID id = UUID.randomUUID();
+        Card debit = new Card(accountId, CardType.DEBIT, "Debit card", "1234");
+        ReflectionTestUtils.setField(debit, "id", id);
+        Card credit = new Card(accountId, CardType.CREDIT, "Credit card", "5678");
+        when(cardService.getCards(accountId)).thenReturn(List.of(debit, credit));
+
+        mockMvc.perform(get("/accounts/{accountId}/cards", accountId))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$", hasSize(2)))
+                .andExpect(jsonPath("$[0].id").value(id.toString()))
+                .andExpect(jsonPath("$[0].accountId").value(accountId.toString()))
+                .andExpect(jsonPath("$[0].cardType").value("DEBIT"))
+                .andExpect(jsonPath("$[0].cardName").value("Debit card"))
+                .andExpect(jsonPath("$[0].last4").value("1234"))
+                .andExpect(jsonPath("$[1].cardType").value("CREDIT"));
+    }
+
+    @Test
+    void returnsEmptyListWhenAccountHasNoCards() throws Exception {
+        when(cardService.getCards(accountId)).thenReturn(List.of());
+
+        mockMvc.perform(get("/accounts/{accountId}/cards", accountId))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$", hasSize(0)));
+    }
+
+    @Test
+    void returnsNotFoundForCardListOfUnknownAccount() throws Exception {
+        when(cardService.getCards(accountId))
+                .thenThrow(new ResponseStatusException(HttpStatus.NOT_FOUND, "Account not found"));
+
+        mockMvc.perform(get("/accounts/{accountId}/cards", accountId))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.detail").value("Account not found"));
     }
 
     private ResultActions postCard(String accountId, String body) throws Exception {

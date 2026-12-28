@@ -15,11 +15,14 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.util.List;
 import java.util.UUID;
 
 import static org.hamcrest.Matchers.aMapWithSize;
+import static org.hamcrest.Matchers.hasSize;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -90,6 +93,43 @@ class AccountControllerTest {
                 .thenThrow(new ResponseStatusException(HttpStatus.NOT_FOUND, "User not found"));
 
         postAccount(userId.toString(), VALID_BODY)
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.detail").value("User not found"));
+    }
+
+    @Test
+    void listsAccounts() throws Exception {
+        UUID id = UUID.randomUUID();
+        Account salary = new Account(userId, "HDFC", "Salary", "1234");
+        ReflectionTestUtils.setField(salary, "id", id);
+        Account savings = new Account(userId, "HDFC", "Savings", "5678");
+        when(accountService.getAccounts(userId)).thenReturn(List.of(salary, savings));
+
+        mockMvc.perform(get("/users/{userId}/accounts", userId))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$", hasSize(2)))
+                .andExpect(jsonPath("$[0].id").value(id.toString()))
+                .andExpect(jsonPath("$[0].bankCode").value("HDFC"))
+                .andExpect(jsonPath("$[0].name").value("Salary"))
+                .andExpect(jsonPath("$[0].last4").value("1234"))
+                .andExpect(jsonPath("$[1].name").value("Savings"));
+    }
+
+    @Test
+    void returnsEmptyListWhenUserHasNoAccounts() throws Exception {
+        when(accountService.getAccounts(userId)).thenReturn(List.of());
+
+        mockMvc.perform(get("/users/{userId}/accounts", userId))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$", hasSize(0)));
+    }
+
+    @Test
+    void returnsNotFoundForAccountListOfUnknownUser() throws Exception {
+        when(accountService.getAccounts(userId))
+                .thenThrow(new ResponseStatusException(HttpStatus.NOT_FOUND, "User not found"));
+
+        mockMvc.perform(get("/users/{userId}/accounts", userId))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.detail").value("User not found"));
     }

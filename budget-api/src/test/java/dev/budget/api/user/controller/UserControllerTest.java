@@ -21,6 +21,7 @@ import java.util.UUID;
 import static org.hamcrest.Matchers.aMapWithSize;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -102,6 +103,48 @@ class UserControllerTest {
         postUser(VALID_BODY)
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.detail").value("Request conflicts with existing data"));
+    }
+
+    @Test
+    void hidesUnexpectedErrorDetails() throws Exception {
+        when(userService.createUser("Test User", "test@example.com", "secret-pass"))
+                .thenThrow(new IllegalStateException("internal details"));
+
+        postUser(VALID_BODY)
+                .andExpect(status().isInternalServerError())
+                .andExpect(jsonPath("$.detail").value("Something went wrong"));
+    }
+
+    @Test
+    void getsUserWithoutReturningPassword() throws Exception {
+        UUID id = UUID.randomUUID();
+        User user = new User("Test User", "test@example.com", "hash");
+        ReflectionTestUtils.setField(user, "id", id);
+        when(userService.getUser(id)).thenReturn(user);
+
+        mockMvc.perform(get("/users/{userId}", id))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$", aMapWithSize(3)))
+                .andExpect(jsonPath("$.id").value(id.toString()))
+                .andExpect(jsonPath("$.name").value("Test User"))
+                .andExpect(jsonPath("$.email").value("test@example.com"));
+    }
+
+    @Test
+    void returnsNotFoundForUnknownUser() throws Exception {
+        UUID id = UUID.randomUUID();
+        when(userService.getUser(id)).thenThrow(new ResponseStatusException(HttpStatus.NOT_FOUND, "User not found"));
+
+        mockMvc.perform(get("/users/{userId}", id))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.detail").value("User not found"));
+    }
+
+    @Test
+    void rejectsInvalidUserId() throws Exception {
+        mockMvc.perform(get("/users/{userId}", "abc"))
+                .andExpect(status().isBadRequest());
+        verifyNoInteractions(userService);
     }
 
     private ResultActions postUser(String body) throws Exception {

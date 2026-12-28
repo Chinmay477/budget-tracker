@@ -9,6 +9,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.*;
 
+import java.util.List;
 import java.util.UUID;
 
 @RestController
@@ -23,6 +24,11 @@ public class CardController {
     public CardResponse createCard(@PathVariable UUID accountId, @Valid @RequestBody CreateCardRequest cardRequest) {
         Card card = cardService.createCard(accountId, cardRequest.cardType(), cardRequest.cardName(), cardRequest.last4());
         return CardResponse.from(card);
+    }
+
+    @GetMapping
+    public List<CardResponse> getCards(@PathVariable UUID accountId) {
+        return cardService.getCards(accountId).stream().map(CardResponse::from).toList();
     }
 
 }

@@ -11,6 +11,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.util.List;
 import java.util.UUID;
 
 @Service
@@ -51,9 +52,30 @@ public class AccountService {
         return account;
     }
 
+    /**
+     * Retrieves an account by its unique identifier.
+     *
+     * @param accountId the UUID of the account
+     * @return the Account object if found
+     * @throws ResponseStatusException if the account is not found
+     */
     @Transactional(readOnly = true)
     public Account getAccount(UUID accountId) {
         return accountRepository.findById(accountId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Account not found"));
     }
+
+    /**
+     * Retrieves all accounts for the specified user.
+     *
+     * @param userId the UUID of the user
+     * @return a list of Account objects
+     * @throws ResponseStatusException if the user is not found
+     */
+    @Transactional(readOnly = true)
+    public List<Account> getAccounts(UUID userId) {
+        userService.getUser(userId); // 404 if the user does not exist
+        return accountRepository.findByUserIdOrderByCreatedAt(userId);
+    }
+
 }

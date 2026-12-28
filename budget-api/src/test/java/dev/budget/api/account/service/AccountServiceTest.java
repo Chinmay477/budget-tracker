@@ -12,6 +12,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -109,5 +110,24 @@ class AccountServiceTest {
                     assertThat(ex.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
                     assertThat(ex.getReason()).isEqualTo("Account not found");
                 });
+    }
+
+    @Test
+    void getsAccountsOfUser() {
+        Account salary = new Account(userId, "HDFC", "Salary", "1234");
+        Account savings = new Account(userId, "HDFC", "Savings", "5678");
+        when(accountRepository.findByUserIdOrderByCreatedAt(userId)).thenReturn(List.of(salary, savings));
+
+        assertThat(accountService.getAccounts(userId)).containsExactly(salary, savings);
+    }
+
+    @Test
+    void rejectsAccountListOfUnknownUser() {
+        ResponseStatusException notFound = new ResponseStatusException(HttpStatus.NOT_FOUND, "User not found");
+        when(userService.getUser(userId)).thenThrow(notFound);
+
+        assertThatExceptionOfType(ResponseStatusException.class)
+                .isThrownBy(() -> accountService.getAccounts(userId))
+                .isSameAs(notFound);
     }
 }
