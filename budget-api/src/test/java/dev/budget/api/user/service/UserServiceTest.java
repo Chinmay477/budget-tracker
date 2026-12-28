@@ -12,6 +12,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -71,6 +72,7 @@ class UserServiceTest {
                 .satisfies(ex -> {
                     assertThat(ex.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
                     assertThat(ex.getReason()).isEqualTo("Email already exists");
+                    assertThat(ex.getBody().getProperties()).containsEntry("errors", Map.of("email", "Email already exists"));
                 });
         verify(userRepository, never()).save(any());
     }
@@ -95,6 +97,7 @@ class UserServiceTest {
                 .satisfies(ex -> {
                     assertThat(ex.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
                     assertThat(ex.getReason()).isEqualTo("Password too long.");
+                    assertThat(ex.getBody().getProperties()).containsEntry("errors", Map.of("password", "Password too long."));
                 });
         verify(userRepository, never()).save(any());
     }
@@ -147,6 +150,7 @@ class UserServiceTest {
                 .satisfies(ex -> {
                     assertThat(ex.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
                     assertThat(ex.getReason()).isEqualTo("Email already exists");
+                    assertThat(ex.getBody().getProperties()).containsEntry("errors", Map.of("email", "Email already exists"));
                 });
         assertThat(user.getName()).isEqualTo("Old Name");
         assertThat(user.getEmail()).isEqualTo("old@example.com");

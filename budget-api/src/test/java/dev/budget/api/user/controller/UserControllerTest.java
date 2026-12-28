@@ -1,5 +1,6 @@
 package dev.budget.api.user.controller;
 
+import dev.budget.api.error.FieldErrorException;
 import dev.budget.api.user.entity.User;
 import dev.budget.api.user.service.UserService;
 import org.junit.jupiter.api.Test;
@@ -88,11 +89,14 @@ class UserControllerTest {
     @Test
     void returnsConflictForDuplicateEmail() throws Exception {
         when(userService.createUser("Test User", "test@example.com", "secret-pass"))
-                .thenThrow(new ResponseStatusException(HttpStatus.CONFLICT, "Email already exists"));
+                .thenThrow(new FieldErrorException(HttpStatus.CONFLICT, "email", "Email already exists"));
 
         postUser(VALID_BODY)
                 .andExpect(status().isConflict())
-                .andExpect(jsonPath("$.detail").value("Email already exists"));
+                .andExpect(jsonPath("$.status").value(409))
+                .andExpect(jsonPath("$.detail").value("Email already exists"))
+                .andExpect(jsonPath("$.errors", aMapWithSize(1)))
+                .andExpect(jsonPath("$.errors.email").value("Email already exists"));
     }
 
     @Test
@@ -113,7 +117,7 @@ class UserControllerTest {
 
         postUser(VALID_BODY)
                 .andExpect(status().isInternalServerError())
-                .andExpect(jsonPath("$.detail").value("Something went wrong"));
+                .andExpect(jsonPath("$.detail").value("Something went wrong. Try again."));
     }
 
     @Test

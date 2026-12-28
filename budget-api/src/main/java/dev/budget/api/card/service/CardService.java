@@ -4,6 +4,7 @@ import dev.budget.api.account.service.AccountService;
 import dev.budget.api.card.enums.CardType;
 import dev.budget.api.card.entity.Card;
 import dev.budget.api.card.repository.CardRepository;
+import dev.budget.api.error.FieldErrorException;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
@@ -42,7 +43,7 @@ public class CardService {
         // Check if the card already exists for the account
         if (cardRepository.existsByAccountIdAndTypeAndLast4(accountId, cardType, last4)) {
             log.warn("Card not created: card already exists");
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "Card already exists");
+            throw new FieldErrorException(HttpStatus.CONFLICT, "last4", "Card already exists");
         }
 
         // Check if the account already has an active debit card, account can only have one active debit card at a time

@@ -15,10 +15,12 @@ import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
+import static org.assertj.core.api.Assertions.catchThrowableOfType;
 import static org.mockito.AdditionalAnswers.returnsFirstArg;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.lenient;
@@ -71,14 +73,16 @@ class CardServiceTest {
     void rejectsDuplicateCard(CardType cardType) {
         when(cardRepository.existsByAccountIdAndTypeAndLast4(accountId, cardType, "1234")).thenReturn(true);
 
-        assertConflict(cardType, "Card already exists");
+        assertThat(assertConflict(cardType, "Card already exists").getBody().getProperties())
+                .containsEntry("errors", Map.of("last4", "Card already exists"));
     }
 
     @Test
     void rejectsSecondActiveDebitCard() {
         when(cardRepository.existsByAccountIdAndTypeAndActiveTrue(accountId, CardType.DEBIT)).thenReturn(true);
 
-        assertConflict(CardType.DEBIT, "Account already has an active debit card");
+        assertThat(assertConflict(CardType.DEBIT, "Account already has an active debit card").getBody().getProperties())
+                .isNull();
     }
 
     @Test
@@ -111,13 +115,13 @@ class CardServiceTest {
                 .isSameAs(notFound);
     }
 
-    private void assertConflict(CardType cardType, String reason) {
-        assertThatExceptionOfType(ResponseStatusException.class)
-                .isThrownBy(() -> cardService.createCard(accountId, cardType, "My card", "1234"))
-                .satisfies(ex -> {
-                    assertThat(ex.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
-                    assertThat(ex.getReason()).isEqualTo(reason);
-                });
+    private ResponseStatusException assertConflict(CardType cardType, String reason) {
+        ResponseStatusException ex = catchThrowableOfType(ResponseStatusException.class,
+                () -> cardService.createCard(accountId, cardType, "My card", "1234"));
+
+        assertThat(ex.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
+        assertThat(ex.getReason()).isEqualTo(reason);
         verify(cardRepository, never()).save(any());
+        return ex;
     }
 }

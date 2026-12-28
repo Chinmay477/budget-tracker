@@ -1,5 +1,6 @@
 package dev.budget.api.user.service;
 
+import dev.budget.api.error.FieldErrorException;
 import dev.budget.api.user.entity.User;
 import dev.budget.api.user.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
@@ -38,11 +39,11 @@ public class UserService {
 
         if (userRepository.existsByEmailIgnoreCase(cleanEmail)) {
             log.warn("User not created: email already exists");
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "Email already exists");
+            throw new FieldErrorException(HttpStatus.CONFLICT, "email", "Email already exists");
         }
 
         if (password.getBytes(StandardCharsets.UTF_8).length > 72) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Password too long.");
+            throw new FieldErrorException(HttpStatus.BAD_REQUEST, "password", "Password too long.");
         }
 
         String encodedPassword = passwordEncoder.encode(password);
@@ -81,7 +82,7 @@ public class UserService {
 
         if (userRepository.existsByEmailIgnoreCaseAndIdNot(cleanEmail, userId)) {
             log.warn("User not updated: email already exists");
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "Email already exists");
+            throw new FieldErrorException(HttpStatus.CONFLICT, "email", "Email already exists");
         }
 
         user.update(name, cleanEmail);

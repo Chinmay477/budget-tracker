@@ -13,6 +13,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -86,6 +87,7 @@ class AccountServiceTest {
                 .satisfies(ex -> {
                     assertThat(ex.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
                     assertThat(ex.getReason()).isEqualTo("Account already exists");
+                    assertThat(ex.getBody().getProperties()).containsEntry("errors", Map.of("last4", "Account already exists"));
                 });
         verify(accountRepository, never()).save(any());
     }
@@ -158,6 +160,7 @@ class AccountServiceTest {
                 .satisfies(ex -> {
                     assertThat(ex.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
                     assertThat(ex.getReason()).isEqualTo("Account already exists");
+                    assertThat(ex.getBody().getProperties()).containsEntry("errors", Map.of("last4", "Account already exists"));
                 });
         assertThat(account.getLast4()).isEqualTo("1234");
     }

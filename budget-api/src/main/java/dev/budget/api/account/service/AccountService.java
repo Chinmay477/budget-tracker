@@ -3,6 +3,7 @@ package dev.budget.api.account.service;
 import dev.budget.api.account.entity.Account;
 import dev.budget.api.account.repository.AccountRepository;
 import dev.budget.api.bank.service.BankService;
+import dev.budget.api.error.FieldErrorException;
 import dev.budget.api.user.service.UserService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -44,7 +45,7 @@ public class AccountService {
         // Check if the account already exists for the user with the same bank code and last 4 digits
         if (accountRepository.existsByUserIdAndBankCodeAndLast4(userId, bankCode, last4)) {
             log.warn("Account not created: account already exists");
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "Account already exists");
+            throw new FieldErrorException(HttpStatus.CONFLICT, "last4", "Account already exists");
         }
 
         Account account = accountRepository.save(new Account(userId, bankCode, name, last4));
@@ -96,7 +97,7 @@ public class AccountService {
 
         if (accountRepository.existsByUserIdAndBankCodeAndLast4AndIdNot(account.getUserId(), bankCode, last4, accountId)) {
             log.warn("Account not updated: account already exists");
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "Account already exists");
+            throw new FieldErrorException(HttpStatus.CONFLICT, "last4", "Account already exists");
         }
 
         account.update(bankCode, name, last4);
