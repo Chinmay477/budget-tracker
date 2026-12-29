@@ -13,6 +13,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 @Service
@@ -53,6 +54,7 @@ public class AccountService {
         return account;
     }
 
+
     /**
      * Retrieves an account by its unique identifier.
      *
@@ -66,6 +68,7 @@ public class AccountService {
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Account not found"));
     }
 
+
     /**
      * Retrieves all accounts for the specified user.
      *
@@ -78,6 +81,21 @@ public class AccountService {
         userService.getUser(userId); // 404 if the user does not exist
         return accountRepository.findByUserIdOrderByCreatedAt(userId);
     }
+
+
+    /**
+     * Finds an account for the specified user, bank code, and last 4 digits.
+     *
+     * @param userId   the UUID of the user
+     * @param bankCode the code of the bank
+     * @param last4    the last 4 digits of the account number
+     * @return an Optional containing the Account if found, or empty if not found
+     */
+    @Transactional(readOnly = true)
+    public Optional<Account> findAccount(UUID userId, String bankCode, String last4) {
+        return accountRepository.findByUserIdAndBankCodeAndLast4(userId, bankCode, last4);
+    }
+
 
     /**
      * Updates an existing account with new details.

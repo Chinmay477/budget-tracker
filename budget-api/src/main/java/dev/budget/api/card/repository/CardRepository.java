@@ -15,4 +15,6 @@ public interface CardRepository extends JpaRepository<Card, UUID> {
 
     List<Card> findByAccountIdOrderByCreatedAt(UUID accountId);
 
+    List<Card> findByAccountIdInAndTypeAndLast4(List<UUID> accountIds, CardType type, String last4);
+
 }

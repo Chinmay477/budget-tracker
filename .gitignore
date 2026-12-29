@@ -75,3 +75,6 @@ desktop.ini
 
 ### Documentation ###
 docs/
+
+### Database schema (kept locally) ###
+budget-api/src/main/resources/db/

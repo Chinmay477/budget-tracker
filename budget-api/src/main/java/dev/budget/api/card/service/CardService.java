@@ -1,5 +1,6 @@
 package dev.budget.api.card.service;
 
+import dev.budget.api.account.entity.Account;
 import dev.budget.api.account.service.AccountService;
 import dev.budget.api.card.enums.CardType;
 import dev.budget.api.card.entity.Card;
@@ -13,6 +14,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 @Service
@@ -69,6 +71,26 @@ public class CardService {
     public List<Card> getCards(UUID accountId) {
         accountService.getAccount(accountId); // 404 if the account does not exist
         return cardRepository.findByAccountIdOrderByCreatedAt(accountId);
+    }
+
+
+    /**
+     * Finds a card for the specified user, bank code, card type, and last 4 digits.
+     *
+     * @param userId   the UUID of the user
+     * @param bankCode the code of the bank
+     * @param cardType the type of the card (e.g., debit, credit)
+     * @param last4    the last 4 digits of the card number
+     * @return an Optional containing the Card if found, or empty if not found
+     */
+    @Transactional(readOnly = true)
+    public Optional<Card> findCard(UUID userId, String bankCode, CardType cardType, String last4) {
+        List<UUID> accountIds = accountService.getAccounts(userId).stream()
+                .filter(account -> account.getBankCode().equals(bankCode))
+                .map(Account::getId)
+                .toList();
+        List<Card> cards = cardRepository.findByAccountIdInAndTypeAndLast4(accountIds, cardType, last4);
+        return cards.size() == 1 ? Optional.of(cards.getFirst()) : Optional.empty();
     }
 
 }

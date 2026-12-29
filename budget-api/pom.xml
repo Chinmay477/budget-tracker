@@ -12,6 +12,12 @@
     <artifactId>budget-api</artifactId>
 
     <dependencies>
+        <!-- Module Dependencies -->
+        <dependency>
+            <groupId>dev.budget</groupId>
+            <artifactId>mail-parser</artifactId>
+        </dependency>
+        <!-- Spring Boot Dependencies -->
         <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-actuator</artifactId>

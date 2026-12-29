@@ -5,5 +5,8 @@ package dev.budget.parser.dto.enums;
  */
 public enum PaymentMode {
     UPI,
-    CARD
+    CARD,
+    NEFT,
+    ATM,
+    OTHER
 }
