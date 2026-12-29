@@ -106,4 +106,41 @@ public class CardService {
         return cards.size() == 1 ? Optional.of(cards.getFirst()) : Optional.empty();
     }
 
+
+    /**
+     * Updates the details of an existing card.
+     *
+     * @param cardId The ID of the card to update.
+     * @param name   The new name for the card.
+     * @param last4  The new last 4 digits of the card number.
+     * @param active The new active status of the card.
+     * @return The updated Card entity.
+     * @throws ResponseStatusException If the card does not exist, if the updated card already exists,
+     *                                 or if turning on a debit card violates account constraints.
+     */
+    @Transactional
+    public Card updateCard(UUID cardId, String name, String last4, boolean active) {
+
+        // Validate card existence, it throws an exception if the card does not exist
+        Card card = getCard(cardId);
+
+        // Check if the updated card already exists for the account (excluding the current card)
+        if (cardRepository.existsByAccountIdAndTypeAndLast4AndIdNot(card.getAccountId(), card.getType(), last4, cardId)) {
+            log.warn("Card not updated: card already exists");
+            throw new FieldErrorException(HttpStatus.CONFLICT, "last4", "Card already exists");
+        }
+
+        // Check if turning on a debit card violates the constraint of having only one active debit card per account
+        boolean turningOn = active && !card.isActive();
+        if (turningOn && card.getType() == CardType.DEBIT
+                && cardRepository.existsByAccountIdAndTypeAndActiveTrue(card.getAccountId(), CardType.DEBIT)) {
+            log.warn("Card not updated: account already has an active debit card");
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Account already has an active debit card");
+        }
+
+        card.update(name, last4, active);
+        log.info("Card updated: {}", cardId);
+        return card;
+    }
+
 }

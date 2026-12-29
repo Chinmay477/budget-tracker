@@ -3,6 +3,7 @@ package dev.budget.api.card.controller;
 import dev.budget.api.card.entity.Card;
 import dev.budget.api.card.enums.CardType;
 import dev.budget.api.card.service.CardService;
+import dev.budget.api.error.FieldErrorException;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -25,6 +26,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -34,7 +36,11 @@ class CardControllerTest {
     private static final String VALID_BODY = """
             {"cardType": "DEBIT", "cardName": "My card", "last4": "1234"}""";
 
+    private static final String VALID_UPDATE = """
+            {"cardName": "New name", "last4": "5678", "active": false}""";
+
     private final UUID accountId = UUID.randomUUID();
+    private final UUID cardId = UUID.randomUUID();
 
     @Autowired
     private MockMvc mockMvc;
@@ -55,7 +61,8 @@ class CardControllerTest {
                 .andExpect(jsonPath("$.accountId").value(accountId.toString()))
                 .andExpect(jsonPath("$.cardType").value("DEBIT"))
                 .andExpect(jsonPath("$.cardName").value("My card"))
-                .andExpect(jsonPath("$.last4").value("1234"));
+                .andExpect(jsonPath("$.last4").value("1234"))
+                .andExpect(jsonPath("$.active").value(true));
     }
 
     @ParameterizedTest
@@ -111,6 +118,7 @@ class CardControllerTest {
         Card debit = new Card(accountId, CardType.DEBIT, "Debit card", "1234");
         ReflectionTestUtils.setField(debit, "id", id);
         Card credit = new Card(accountId, CardType.CREDIT, "Credit card", "5678");
+        credit.update("Credit card", "5678", false);
         when(cardService.getCards(accountId)).thenReturn(List.of(debit, credit));
 
         mockMvc.perform(get("/accounts/{accountId}/cards", accountId))
@@ -121,7 +129,9 @@ class CardControllerTest {
                 .andExpect(jsonPath("$[0].cardType").value("DEBIT"))
                 .andExpect(jsonPath("$[0].cardName").value("Debit card"))
                 .andExpect(jsonPath("$[0].last4").value("1234"))
-                .andExpect(jsonPath("$[1].cardType").value("CREDIT"));
+                .andExpect(jsonPath("$[0].active").value(true))
+                .andExpect(jsonPath("$[1].cardType").value("CREDIT"))
+                .andExpect(jsonPath("$[1].active").value(false));
     }
 
     @Test
@@ -141,6 +151,79 @@ class CardControllerTest {
         mockMvc.perform(get("/accounts/{accountId}/cards", accountId))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.detail").value("Account not found"));
+    }
+
+    @Test
+    void updatesCard() throws Exception {
+        Card card = new Card(accountId, CardType.CREDIT, "New name", "5678");
+        card.update("New name", "5678", false);
+        ReflectionTestUtils.setField(card, "id", cardId);
+        when(cardService.updateCard(cardId, "New name", "5678", false)).thenReturn(card);
+
+        putCard(VALID_UPDATE)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value(cardId.toString()))
+                .andExpect(jsonPath("$.accountId").value(accountId.toString()))
+                .andExpect(jsonPath("$.cardType").value("CREDIT"))
+                .andExpect(jsonPath("$.cardName").value("New name"))
+                .andExpect(jsonPath("$.last4").value("5678"))
+                .andExpect(jsonPath("$.active").value(false));
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+            "cardName, New name, ' '",
+            "last4,    5678,     567",
+            "last4,    5678,     56a8",
+            "active,   false,    null"
+    })
+    void rejectsInvalidFieldInUpdate(String field, String validValue, String invalidValue) throws Exception {
+        putCard(VALID_UPDATE.replace(validValue, invalidValue))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors", aMapWithSize(1)))
+                .andExpect(jsonPath("$.errors." + field).exists());
+        verifyNoInteractions(cardService);
+    }
+
+    @Test
+    void rejectsTooLongNameInUpdate() throws Exception {
+        putCard(VALID_UPDATE.replace("New name", "a".repeat(51)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors.cardName").exists());
+        verifyNoInteractions(cardService);
+    }
+
+    @Test
+    void reportsAllMissingFieldsInUpdate() throws Exception {
+        putCard("{}")
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors", aMapWithSize(3)));
+        verifyNoInteractions(cardService);
+    }
+
+    @Test
+    void namesFieldWhenUpdatedCardAlreadyExists() throws Exception {
+        when(cardService.updateCard(cardId, "New name", "5678", false))
+                .thenThrow(new FieldErrorException(HttpStatus.CONFLICT, "last4", "Card already exists"));
+
+        putCard(VALID_UPDATE)
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.errors.last4").value("Card already exists"));
+    }
+
+    @Test
+    void returnsNotFoundWhenUpdatingUnknownCard() throws Exception {
+        when(cardService.updateCard(cardId, "New name", "5678", false))
+                .thenThrow(new ResponseStatusException(HttpStatus.NOT_FOUND, "Card not found"));
+
+        putCard(VALID_UPDATE)
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.detail").value("Card not found"));
+    }
+
+    private ResultActions putCard(String body) throws Exception {
+        return mockMvc.perform(put("/cards/{cardId}", cardId)
+                .contentType(MediaType.APPLICATION_JSON).content(body));
     }
 
     private ResultActions postCard(String accountId, String body) throws Exception {

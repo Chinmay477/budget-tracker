@@ -8,6 +8,7 @@ import dev.budget.api.card.repository.CardRepository;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
@@ -36,6 +37,7 @@ class CardServiceTest {
 
     private final UUID userId = UUID.randomUUID();
     private final UUID accountId = UUID.randomUUID();
+    private final UUID cardId = UUID.randomUUID();
 
     @Mock
     private CardRepository cardRepository;
@@ -121,7 +123,6 @@ class CardServiceTest {
 
     @Test
     void getsCardById() {
-        UUID cardId = UUID.randomUUID();
         Card card = new Card(accountId, CardType.DEBIT, "Debit card", "1234");
         when(cardRepository.findById(cardId)).thenReturn(Optional.of(card));
 
@@ -130,7 +131,6 @@ class CardServiceTest {
 
     @Test
     void rejectsUnknownCard() {
-        UUID cardId = UUID.randomUUID();
         when(cardRepository.findById(cardId)).thenReturn(Optional.empty());
 
         ResponseStatusException ex = catchThrowableOfType(ResponseStatusException.class,
@@ -172,6 +172,100 @@ class CardServiceTest {
                         new Card(secondId, CardType.CREDIT, "Credit card", "1234")));
 
         assertThat(cardService.findCard(userId, "HDFC", CardType.CREDIT, "1234")).isEmpty();
+    }
+
+    @ParameterizedTest
+    @EnumSource(CardType.class)
+    void updatesCard(CardType cardType) {
+        Card card = givenCard(cardType, true);
+
+        Card updated = cardService.updateCard(cardId, "New name", "5678", true);
+
+        assertThat(updated).isSameAs(card);
+        assertCard(card, "New name", "5678", true);
+        assertThat(card.getType()).isEqualTo(cardType);
+    }
+
+    @Test
+    void turnsDebitCardOnWhenNoOtherIsOn() {
+        Card card = givenCard(CardType.DEBIT, false);
+
+        cardService.updateCard(cardId, "My card", "1234", true);
+
+        assertCard(card, "My card", "1234", true);
+    }
+
+    @Test
+    void doesNotTurnOnSecondDebitCard() {
+        Card card = givenCard(CardType.DEBIT, false);
+        when(cardRepository.existsByAccountIdAndTypeAndActiveTrue(accountId, CardType.DEBIT)).thenReturn(true);
+
+        ResponseStatusException ex = catchThrowableOfType(ResponseStatusException.class,
+                () -> cardService.updateCard(cardId, "New name", "5678", true));
+
+        assertThat(ex.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
+        assertThat(ex.getReason()).isEqualTo("Account already has an active debit card");
+        assertThat(ex.getBody().getProperties()).isNull();
+        assertCard(card, "My card", "1234", false);
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+            // The debit card that is on can be edited or turned off
+            "DEBIT, true, true",
+            "DEBIT, true, false",
+            // A debit card that stays off can be edited
+            "DEBIT, false, false",
+            // Many credit cards can be on
+            "CREDIT, false, true"
+    })
+    void allowsUpdateWhenDebitCardIsOn(CardType cardType, boolean before, boolean after) {
+        Card card = givenCard(cardType, before);
+        // Lenient because these updates should skip this check
+        lenient().when(cardRepository.existsByAccountIdAndTypeAndActiveTrue(any(), any())).thenReturn(true);
+
+        cardService.updateCard(cardId, "New name", "5678", after);
+
+        assertCard(card, "New name", "5678", after);
+    }
+
+    @ParameterizedTest
+    @EnumSource(CardType.class)
+    void doesNotUpdateToDuplicateCard(CardType cardType) {
+        Card card = givenCard(cardType, true);
+        when(cardRepository.existsByAccountIdAndTypeAndLast4AndIdNot(accountId, cardType, "5678", cardId))
+                .thenReturn(true);
+
+        ResponseStatusException ex = catchThrowableOfType(ResponseStatusException.class,
+                () -> cardService.updateCard(cardId, "New name", "5678", true));
+
+        assertThat(ex.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
+        assertThat(ex.getBody().getProperties()).containsEntry("errors", Map.of("last4", "Card already exists"));
+        assertCard(card, "My card", "1234", true);
+    }
+
+    @Test
+    void doesNotUpdateUnknownCard() {
+        when(cardRepository.findById(cardId)).thenReturn(Optional.empty());
+
+        ResponseStatusException ex = catchThrowableOfType(ResponseStatusException.class,
+                () -> cardService.updateCard(cardId, "New name", "5678", true));
+
+        assertThat(ex.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
+        assertThat(ex.getReason()).isEqualTo("Card not found");
+    }
+
+    private Card givenCard(CardType cardType, boolean active) {
+        Card card = new Card(accountId, cardType, "My card", "1234");
+        ReflectionTestUtils.setField(card, "active", active);
+        when(cardRepository.findById(cardId)).thenReturn(Optional.of(card));
+        return card;
+    }
+
+    private void assertCard(Card card, String name, String last4, boolean active) {
+        assertThat(card.getName()).isEqualTo(name);
+        assertThat(card.getLast4()).isEqualTo(last4);
+        assertThat(card.isActive()).isEqualTo(active);
     }
 
     private Account account(UUID id, String bankCode) {

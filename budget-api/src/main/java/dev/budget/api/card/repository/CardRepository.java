@@ -17,4 +17,6 @@ public interface CardRepository extends JpaRepository<Card, UUID> {
 
     List<Card> findByAccountIdInAndTypeAndLast4(List<UUID> accountIds, CardType type, String last4);
 
+    boolean existsByAccountIdAndTypeAndLast4AndIdNot(UUID accountId, CardType type, String last4, UUID id);
+
 }

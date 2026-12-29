@@ -57,6 +57,19 @@ public class Card {
     }
 
     /**
+     * Updates the card's name, last 4 digits, and active status.
+     *
+     * @param name   The new name of the card.
+     * @param last4  The new last 4 digits of the card number.
+     * @param active The new active status of the card.
+     */
+    public void update(String name, String last4, boolean active) {
+        this.name = name;
+        this.last4 = last4;
+        this.active = active;
+    }
+
+    /**
      * Pre persist method to set the createdAt timestamp before saving the entity.
      */
     @PrePersist
