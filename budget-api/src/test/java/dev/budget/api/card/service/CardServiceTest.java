@@ -18,6 +18,7 @@ import org.springframework.web.server.ResponseStatusException;
 
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -116,6 +117,27 @@ class CardServiceTest {
         assertThatExceptionOfType(ResponseStatusException.class)
                 .isThrownBy(() -> cardService.getCards(accountId))
                 .isSameAs(notFound);
+    }
+
+    @Test
+    void getsCardById() {
+        UUID cardId = UUID.randomUUID();
+        Card card = new Card(accountId, CardType.DEBIT, "Debit card", "1234");
+        when(cardRepository.findById(cardId)).thenReturn(Optional.of(card));
+
+        assertThat(cardService.getCard(cardId)).isSameAs(card);
+    }
+
+    @Test
+    void rejectsUnknownCard() {
+        UUID cardId = UUID.randomUUID();
+        when(cardRepository.findById(cardId)).thenReturn(Optional.empty());
+
+        ResponseStatusException ex = catchThrowableOfType(ResponseStatusException.class,
+                () -> cardService.getCard(cardId));
+
+        assertThat(ex.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
+        assertThat(ex.getReason()).isEqualTo("Card not found");
     }
 
     @Test
