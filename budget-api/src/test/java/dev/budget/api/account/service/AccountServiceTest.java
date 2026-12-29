@@ -188,4 +188,13 @@ class AccountServiceTest {
                 .isThrownBy(() -> accountService.updateAccount(id, "HDFC", "Salary", "1234"))
                 .satisfies(ex -> assertThat(ex.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND));
     }
+
+    @Test
+    void findsAccountByLast4() {
+        Account account = new Account(userId, "HDFC", "Salary", "1234");
+        when(accountRepository.findByUserIdAndBankCodeAndLast4(userId, "HDFC", "1234")).thenReturn(Optional.of(account));
+
+        assertThat(accountService.findAccount(userId, "HDFC", "1234")).contains(account);
+        assertThat(accountService.findAccount(userId, "HDFC", "9999")).isEmpty();
+    }
 }

@@ -1,5 +1,6 @@
 package dev.budget.api.card.service;
 
+import dev.budget.api.account.entity.Account;
 import dev.budget.api.account.service.AccountService;
 import dev.budget.api.card.entity.Card;
 import dev.budget.api.card.enums.CardType;
@@ -12,6 +13,7 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.http.HttpStatus;
+import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.util.List;
@@ -31,6 +33,7 @@ import static org.mockito.Mockito.when;
 @ExtendWith(MockitoExtension.class)
 class CardServiceTest {
 
+    private final UUID userId = UUID.randomUUID();
     private final UUID accountId = UUID.randomUUID();
 
     @Mock
@@ -113,6 +116,46 @@ class CardServiceTest {
         assertThatExceptionOfType(ResponseStatusException.class)
                 .isThrownBy(() -> cardService.getCards(accountId))
                 .isSameAs(notFound);
+    }
+
+    @Test
+    void findsCardInAccountsOfSameBank() {
+        Card card = new Card(accountId, CardType.DEBIT, "Debit card", "1234");
+        Account hdfc = account(accountId, "HDFC");
+        Account other = account(UUID.randomUUID(), "OTHER");
+        when(accountService.getAccounts(userId)).thenReturn(List.of(hdfc, other));
+        when(cardRepository.findByAccountIdInAndTypeAndLast4(List.of(accountId), CardType.DEBIT, "1234"))
+                .thenReturn(List.of(card));
+
+        assertThat(cardService.findCard(userId, "HDFC", CardType.DEBIT, "1234")).contains(card);
+    }
+
+    @Test
+    void findsNothingForUnknownCard() {
+        when(accountService.getAccounts(userId)).thenReturn(List.of(account(accountId, "HDFC")));
+        when(cardRepository.findByAccountIdInAndTypeAndLast4(List.of(accountId), CardType.DEBIT, "9999"))
+                .thenReturn(List.of());
+
+        assertThat(cardService.findCard(userId, "HDFC", CardType.DEBIT, "9999")).isEmpty();
+    }
+
+    @Test
+    void doesNotGuessWhenCardIsUnderTwoAccounts() {
+        UUID secondId = UUID.randomUUID();
+        when(accountService.getAccounts(userId))
+                .thenReturn(List.of(account(accountId, "HDFC"), account(secondId, "HDFC")));
+        when(cardRepository.findByAccountIdInAndTypeAndLast4(List.of(accountId, secondId), CardType.CREDIT, "1234"))
+                .thenReturn(List.of(
+                        new Card(accountId, CardType.CREDIT, "Credit card", "1234"),
+                        new Card(secondId, CardType.CREDIT, "Credit card", "1234")));
+
+        assertThat(cardService.findCard(userId, "HDFC", CardType.CREDIT, "1234")).isEmpty();
+    }
+
+    private Account account(UUID id, String bankCode) {
+        Account account = new Account(userId, bankCode, "Salary", "0000");
+        ReflectionTestUtils.setField(account, "id", id);
+        return account;
     }
 
     private ResponseStatusException assertConflict(CardType cardType, String reason) {
