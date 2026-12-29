@@ -75,6 +75,19 @@ public class CardService {
 
 
     /**
+     * Retrieves a card by its ID.
+     *
+     * @param cardId The ID of the card to retrieve.
+     * @return The Card entity with the specified ID.
+     * @throws ResponseStatusException If the card does not exist.
+     */
+    public Card getCard(UUID cardId) {
+        return cardRepository.findById(cardId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Card not found"));
+    }
+
+
+    /**
      * Finds a card for the specified user, bank code, card type, and last 4 digits.
      *
      * @param userId   the UUID of the user

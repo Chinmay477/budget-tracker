@@ -77,6 +77,17 @@ public class Transaction {
     private Instant updatedAt;
 
     /**
+     * Changes the kind of the transaction and updates the associated card ID.
+     *
+     * @param kind   the new transaction type
+     * @param cardId the new card ID associated with the transaction
+     */
+    public void changeKind(TransactionType kind, UUID cardId) {
+        this.kind = kind;
+        this.cardId = cardId;
+    }
+
+    /**
      * Pre persist method to set the createdAt timestamp before saving the entity.
      */
     @PrePersist

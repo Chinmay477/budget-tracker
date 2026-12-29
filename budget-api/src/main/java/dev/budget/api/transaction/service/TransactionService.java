@@ -1,28 +1,37 @@
 package dev.budget.api.transaction.service;
 
-import dev.budget.api.transaction.dto.AccountMatch;
-import dev.budget.api.transaction.dto.BankEmail;
+import dev.budget.api.account.entity.Account;
+import dev.budget.api.account.service.AccountService;
+import dev.budget.api.card.entity.Card;
+import dev.budget.api.card.service.CardService;
+import dev.budget.api.error.FieldErrorException;
+import dev.budget.api.transaction.dto.*;
 import dev.budget.api.transaction.entity.Transaction;
 import dev.budget.api.transaction.entity.UnparsedEmail;
 import dev.budget.api.transaction.enums.EnteredBy;
+import dev.budget.api.transaction.enums.TransactionSource;
 import dev.budget.api.transaction.enums.TransactionType;
 import dev.budget.api.transaction.enums.UnparsedReason;
 import dev.budget.api.transaction.matcher.AccountMatcher;
 import dev.budget.api.transaction.repository.TransactionRepository;
 import dev.budget.api.transaction.repository.UnparsedEmailRepository;
+import dev.budget.api.transaction.utils.TransactionUtils;
+import dev.budget.api.transaction.validator.CardValidator;
+import dev.budget.api.user.service.UserService;
 import dev.budget.parser.EmailParser;
 import dev.budget.parser.dto.ParsedTransaction;
-import dev.budget.parser.dto.enums.EntryType;
-import dev.budget.parser.dto.enums.Source;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Slice;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
 
-import java.time.Instant;
-import java.time.LocalDateTime;
-import java.time.LocalTime;
-import java.time.ZoneId;
+import java.time.Clock;
+import java.time.Duration;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -35,9 +44,13 @@ public class TransactionService {
     private final EmailParser emailParser;
     private final TransactionRepository transactionRepository;
     private final UnparsedEmailRepository unparsedEmailRepository;
+    private final AccountService accountService;
+    private final UserService userService;
+    private final CardService cardService;
+    private final CardValidator cardValidator;
+    private final Clock clock;
 
     private static final String BANK_CODE = "HDFC";
-    private static final ZoneId INDIA = ZoneId.of("Asia/Kolkata");
 
     /**
      * Saves a bank email as a transaction. If it cannot be read or matched to an account,
@@ -88,8 +101,8 @@ public class TransactionService {
                 .cardId(match.get().cardId())
                 .amount(txn.amount())
                 .entryType(txn.entryType())
-                .kind(defaultKind(txn))
-                .txnTime(txnTime(txn, email.receivedAt()))
+                .kind(TransactionUtils.defaultKind(txn))
+                .txnTime(TransactionUtils.txnTime(txn, email.receivedAt()))
                 .counterParty(txn.counterparty())
                 .counterPartyVpa(txn.vpa())
                 .paymentMode(txn.paymentMode())
@@ -98,6 +111,46 @@ public class TransactionService {
                 .emailMessageId(email.messageId())
                 .build());
         log.info("Transaction created: {}", saved.getId());
+    }
+
+
+    /**
+     * Creates a manual transaction for the specified account.
+     *
+     * @param accountId the UUID of the account
+     * @param request   the request containing transaction details
+     * @return the response containing the created transaction details
+     */
+    @Transactional
+    public TransactionResponse createTransaction(UUID accountId, CreateTransactionRequest request) {
+
+        // Validate if the account exists, it throws an exception if the account is not found
+        Account account = accountService.getAccount(accountId);
+
+        // Validate if the transaction time is not in the future (more than 2 minutes ahead of the current time)
+        if (request.txnTime().isAfter(clock.instant().plus(Duration.ofMinutes(2)))) {
+            throw new FieldErrorException(HttpStatus.BAD_REQUEST, "txnTime", "must not be in the future");
+        }
+
+        // Validate the card associated with the transaction, it throws an exception if the card is not valid
+        Card card = cardValidator.validate(accountId, request.kind(), request.cardId());
+
+        // Save the transaction to the database with the provided details and mark it as manually entered
+        Transaction saved = transactionRepository.save(Transaction.builder()
+                .userId(account.getUserId())
+                .accountId(accountId)
+                .cardId(request.cardId())
+                .amount(request.amount())
+                .entryType(TransactionUtils.entryType(request.kind()))
+                .kind(request.kind())
+                .txnTime(request.txnTime())
+                .counterParty(request.counterparty())
+                .paymentMode(request.paymentMode())
+                .note(request.note())
+                .enteredBy(EnteredBy.MANUAL)
+                .build());
+        log.info("Manual Transaction created: {}", saved.getId());
+        return TransactionResponse.from(saved, card);
     }
 
 
@@ -122,36 +175,78 @@ public class TransactionService {
 
 
     /**
-     * Determines the default transaction type based on the entry type and source of the parsed transaction.
+     * Retrieves a paginated list of transactions for the specified user, filtered by source, account ID, and card ID.
      *
-     * @param txn the parsed transaction
-     * @return the default transaction type
+     * @param userId    the UUID of the user
+     * @param source    the source of the transactions (ALL, ACCOUNT, CREDIT_CARD)
+     * @param accountId the UUID of the account to filter by (optional)
+     * @param cardId    the UUID of the card to filter by (optional)
+     * @param page      the page number to retrieve (0-based)
+     * @param size      the number of transactions per page
+     * @return a TransactionListResponse containing the list of transactions and pagination information
      */
-    private TransactionType defaultKind(ParsedTransaction txn) {
-        if (txn.entryType() == EntryType.DEBIT) {
-            return TransactionType.EXPENSE;
-        }
-        return txn.source() == Source.CREDIT_CARD ? TransactionType.REFUND : TransactionType.INCOME;
+    public TransactionListResponse getTransactions(UUID userId, TransactionSource source, UUID accountId, UUID cardId,
+                                                   int page, int size) {
+
+        // Validate if the user exists, it throws an exception if the user is not found
+        userService.getUser(userId);
+
+        // Determine the onCreditCard filter based on the transaction source
+        Boolean onCreditCard = switch (source) {
+            case ALL -> null;
+            case ACCOUNT -> false;
+            case CREDIT_CARD -> true;
+        };
+
+        // Retrieve a slice of transactions based on the provided filters and pagination parameters
+        Slice<TransactionWithCard> transactionsPage = transactionRepository.search(
+                userId, accountId, cardId, onCreditCard, PageRequest.of(page, size));
+
+        // Map the retrieved transactions to TransactionResponse objects and collect them into a list
+        List<TransactionResponse> items = transactionsPage.getContent().stream()
+                .map(row -> TransactionResponse.from(row.transaction(), row.card()))
+                .toList();
+
+        return new TransactionListResponse(items, transactionsPage.hasNext());
     }
 
 
     /**
-     * Determines the transaction time based on the parsed transaction and the received time of the email.
-     * If the parsed transaction does not have a time, it uses the received time of the email if it is on the same day,
-     * otherwise it defaults to midnight.
+     * Changes the kind of transaction and updates the associated card if applicable.
      *
-     * @param txn        the parsed transaction
-     * @param receivedAt the time the email was received
-     * @return the determined transaction time as an Instant
+     * @param transactionId the UUID of the transaction to change
+     * @param request       the request containing the new kind and optional card ID
+     * @return the response containing the updated transaction details
      */
-    private Instant txnTime(ParsedTransaction txn, Instant receivedAt) {
-        LocalTime time = txn.time();
-        if (time == null) {
-            // UPI emails have only a date, so use the time the email arrived if it came the same day
-            LocalDateTime received = LocalDateTime.ofInstant(receivedAt, INDIA);
-            time = received.toLocalDate().equals(txn.date()) ? received.toLocalTime() : LocalTime.MIDNIGHT;
+    @Transactional
+    public TransactionResponse changeKind(UUID transactionId, ChangeKindRequest request) {
+
+        // Retrieve the transaction by its ID, throwing a 404 error if not found
+        Transaction txn = transactionRepository.findById(transactionId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Transaction not found"));
+
+        // Retrieve the card associated with the transaction, if any
+        Card card = txn.getCardId() == null ? null : cardService.getCard(txn.getCardId());
+
+        // Validate if the requested transaction kind is allowed for the current transaction and card, throwing a 400 error if not allowed
+        if (!TransactionUtils.allowedKinds(txn, card).contains(request.kind())) {
+            throw new FieldErrorException(HttpStatus.BAD_REQUEST, "kind", "Not allowed for this transaction");
         }
-        return txn.date().atTime(time).atZone(INDIA).toInstant();
+
+        // Validate the card for the new transaction kind, if applicable
+        if (request.kind() == TransactionType.CARD_PAYMENT) {
+            card = cardValidator.validate(txn.getAccountId(), request.kind(), request.cardId());
+        } else if (request.cardId() != null) {
+            throw new FieldErrorException(HttpStatus.BAD_REQUEST, "cardId", "Only allowed for a card bill");
+        } else if (txn.getKind() == TransactionType.CARD_PAYMENT) {
+            // No longer a card bill, so remove the card that was paid
+            card = null;
+        }
+
+        // Change the transaction kind and update the card ID if applicable
+        txn.changeKind(request.kind(), card == null ? null : card.getId());
+        log.info("Transaction kind changed: {}", transactionId);
+        return TransactionResponse.from(txn, card);
     }
 
 }
