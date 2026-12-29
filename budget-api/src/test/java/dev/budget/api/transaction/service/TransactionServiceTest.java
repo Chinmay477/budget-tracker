@@ -178,7 +178,7 @@ class TransactionServiceTest {
     void skipsEmailAlreadySaved() {
         when(transactionRepository.existsByUserIdAndEmailMessageId(userId, "message-1")).thenReturn(true);
 
-        transactionService.saveEmail(userId, email(RECEIVED_AT));
+        transactionService.saveEmail(userId, email(RECEIVED_AT), Instant.EPOCH);
 
         verifyNoInteractions(emailParser);
         assertNothingSaved();
@@ -188,7 +188,7 @@ class TransactionServiceTest {
     void skipsEmailAlreadyInReview() {
         when(unparsedEmailRepository.existsByUserIdAndEmailMessageId(userId, "message-1")).thenReturn(true);
 
-        transactionService.saveEmail(userId, email(RECEIVED_AT));
+        transactionService.saveEmail(userId, email(RECEIVED_AT), Instant.EPOCH);
 
         verifyNoInteractions(emailParser);
         assertNothingSaved();
@@ -203,16 +203,50 @@ class TransactionServiceTest {
         when(transactionRepository.existsByAccountIdAndRefNoAndEntryType(accountId, "100000000001", EntryType.DEBIT))
                 .thenReturn(true);
 
-        transactionService.saveEmail(userId, email(RECEIVED_AT));
+        transactionService.saveEmail(userId, email(RECEIVED_AT), Instant.EPOCH);
 
         assertNothingSaved();
+    }
+
+    @Test
+    void skipsTransactionBeforeStartTime() {
+        when(emailParser.parseHtml(HTML)).thenReturn(Optional.of(card(Source.DEBIT_CARD, EntryType.DEBIT)));
+
+        // The email came after the start time, but the card was used at 15:43:53
+        boolean saved = transactionService.saveEmail(userId, email(Instant.parse("2026-09-25T04:30:00Z")),
+                Instant.parse("2026-09-23T15:43:54Z"));
+
+        assertThat(saved).isFalse();
+        verifyNoInteractions(accountMatcher);
+        assertNothingSaved();
+    }
+
+    @Test
+    void savesTransactionAtStartTime() {
+        ParsedTransaction parsed = card(Source.DEBIT_CARD, EntryType.DEBIT);
+        when(emailParser.parseHtml(HTML)).thenReturn(Optional.of(parsed));
+        when(accountMatcher.match(userId, "HDFC", parsed.source(), parsed.last4()))
+                .thenReturn(Optional.of(new AccountMatch(accountId, cardId)));
+        when(transactionRepository.save(any(Transaction.class))).then(returnsFirstArg());
+
+        boolean saved = transactionService.saveEmail(userId, email(RECEIVED_AT),
+                Instant.parse("2026-09-23T15:43:53Z"));
+
+        assertThat(saved).isTrue();
+    }
+
+    @Test
+    void doesNotReportReviewedEmailAsSaved() {
+        when(emailParser.parseHtml(HTML)).thenReturn(Optional.empty());
+
+        assertThat(transactionService.saveEmail(userId, email(RECEIVED_AT), Instant.EPOCH)).isFalse();
     }
 
     @Test
     void sendsUnreadableEmailToReview() {
         when(emailParser.parseHtml(HTML)).thenReturn(Optional.empty());
 
-        transactionService.saveEmail(userId, email(RECEIVED_AT));
+        transactionService.saveEmail(userId, email(RECEIVED_AT), Instant.EPOCH);
 
         assertSentToReview(UnparsedReason.NO_TEMPLATE);
         verifyNoInteractions(accountMatcher);
@@ -224,7 +258,7 @@ class TransactionServiceTest {
         when(emailParser.parseHtml(HTML)).thenReturn(Optional.of(parsed));
         when(accountMatcher.match(userId, "HDFC", parsed.source(), parsed.last4())).thenReturn(Optional.empty());
 
-        transactionService.saveEmail(userId, email(RECEIVED_AT));
+        transactionService.saveEmail(userId, email(RECEIVED_AT), Instant.EPOCH);
 
         assertSentToReview(UnparsedReason.UNKNOWN_ACCOUNT);
     }
@@ -498,7 +532,7 @@ class TransactionServiceTest {
                 .thenReturn(Optional.of(new AccountMatch(accountId, matchedCardId)));
         when(transactionRepository.save(any(Transaction.class))).then(returnsFirstArg());
 
-        transactionService.saveEmail(userId, email);
+        transactionService.saveEmail(userId, email, Instant.EPOCH);
 
         ArgumentCaptor<Transaction> captor = ArgumentCaptor.forClass(Transaction.class);
         verify(transactionRepository).save(captor.capture());

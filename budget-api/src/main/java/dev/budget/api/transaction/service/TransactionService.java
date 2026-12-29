@@ -31,6 +31,7 @@ import org.springframework.web.server.ResponseStatusException;
 
 import java.time.Clock;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -54,19 +55,21 @@ public class TransactionService {
 
     /**
      * Saves a bank email as a transaction. If it cannot be read or matched to an account,
-     * it goes to the review queue instead. An email that was already processed is skipped.
+     * it goes to the review queue instead. An email that was already processed is skipped,
+     * and so is a transaction that happened before the start time.
      *
-     * @param userId the UUID of the user
-     * @param email  the bank email to save
+     * @param userId    the UUID of the user
+     * @param email     the bank email to save
+     * @param startTime transactions before this time are not saved
+     * @return true if a transaction was saved, false if the email was skipped or sent to review
      */
     @Transactional
-    public void saveEmail(UUID userId, BankEmail email) {
+    public boolean saveEmail(UUID userId, BankEmail email, Instant startTime) {
 
         // Validate if the email has already been processed to avoid duplicates
-        if (transactionRepository.existsByUserIdAndEmailMessageId(userId, email.messageId())
-                || unparsedEmailRepository.existsByUserIdAndEmailMessageId(userId, email.messageId())) {
+        if (isProcessed(userId, email.messageId())) {
             log.info("Email skipped: already processed");
-            return;
+            return false;
         }
 
         // Parse the email to extract transaction details
@@ -74,16 +77,23 @@ public class TransactionService {
         if (parsed.isEmpty()) {
             log.warn("Email sent to review: could not parse transaction");
             saveForReview(userId, email, UnparsedReason.NO_TEMPLATE);
-            return;
+            return false;
+        }
+
+        // Skip a transaction from before the start time, even if its email came later
+        ParsedTransaction txn = parsed.get();
+        Instant txnTime = TransactionUtils.txnTime(txn, email.receivedAt());
+        if (txnTime.isBefore(startTime)) {
+            log.info("Email skipped: transaction is before the start time");
+            return false;
         }
 
         // Match the parsed transaction to an account
-        ParsedTransaction txn = parsed.get();
         Optional<AccountMatch> match = accountMatcher.match(userId, BANK_CODE, txn.source(), txn.last4());
         if (match.isEmpty()) {
             log.warn("Email sent to review: could not match account");
             saveForReview(userId, email, UnparsedReason.UNKNOWN_ACCOUNT);
-            return;
+            return false;
         }
         UUID accountId = match.get().accountId();
 
@@ -91,7 +101,7 @@ public class TransactionService {
         if (txn.refNo() != null && transactionRepository.existsByAccountIdAndRefNoAndEntryType(
                 accountId, txn.refNo(), txn.entryType())) {
             log.info("Email skipped: bank reference already saved");
-            return;
+            return false;
         }
 
         // Save the transaction to the database
@@ -102,7 +112,7 @@ public class TransactionService {
                 .amount(txn.amount())
                 .entryType(txn.entryType())
                 .kind(TransactionUtils.defaultKind(txn))
-                .txnTime(TransactionUtils.txnTime(txn, email.receivedAt()))
+                .txnTime(txnTime)
                 .counterParty(txn.counterparty())
                 .counterPartyVpa(txn.vpa())
                 .paymentMode(txn.paymentMode())
@@ -111,6 +121,7 @@ public class TransactionService {
                 .emailMessageId(email.messageId())
                 .build());
         log.info("Transaction created: {}", saved.getId());
+        return true;
     }
 
 
@@ -247,6 +258,19 @@ public class TransactionService {
         txn.changeKind(request.kind(), card == null ? null : card.getId());
         log.info("Transaction kind changed: {}", transactionId);
         return TransactionResponse.from(txn, card);
+    }
+
+    /**
+     * Checks if a bank email has already been processed for the specified user.
+     *
+     * @param userId    the UUID of the user
+     * @param messageId the message ID of the bank email
+     * @return true if the email has already been processed, false otherwise
+     */
+    @Transactional(readOnly = true)
+    public boolean isProcessed(UUID userId, String messageId) {
+        return transactionRepository.existsByUserIdAndEmailMessageId(userId, messageId)
+                || unparsedEmailRepository.existsByUserIdAndEmailMessageId(userId, messageId);
     }
 
 }

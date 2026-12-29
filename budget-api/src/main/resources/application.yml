@@ -12,3 +12,13 @@ spring:
     open-in-view: false
     hibernate:
       ddl-auto: validate
+gmail:
+  client-id: ${GMAIL_CLIENT_ID}
+  client-secret: ${GMAIL_CLIENT_SECRET}
+  refresh-token: ${GMAIL_REFRESH_TOKEN}
+  start-date: 2026-12-30
+  sender: alerts@hdfcbank.bank.in
+  search: 'label:hdfc-alerts -OTP -"one time password"'
+  overlap: 2d
+  token-url: https://oauth2.googleapis.com/token
+  messages-url: https://gmail.googleapis.com/gmail/v1/users/me/messages
